@@ -1,0 +1,46 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: tds
+      POSTGRES_PASSWORD: tds
+      POSTGRES_DB: tds_recon
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../backend/alembic/001_init_schema.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ../backend/alembic/002_seed_section_rules.sql:/docker-entrypoint-initdb.d/002_seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tds -d tds_recon"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: ../docker/Dockerfile.api
+    environment:
+      DATABASE_URL: postgresql+psycopg2://tds:tds@postgres:5432/tds_recon
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: dev-secret-replace-in-production-32-chars-min
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    volumes:
+      - ../backend:/app
+
+volumes:
+  pgdata:
